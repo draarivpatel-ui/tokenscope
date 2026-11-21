@@ -39,6 +39,13 @@
     if (!sorted || sorted.length === 0) {
       return null;
     }
+    var vals = sorted.filter(function (v) { return isFinite(v); });
+    if (vals.length === 0) {
+      return null;
+    }
+    sorted = vals;
+    p = Number(p);
+    p = isFinite(p) ? Math.min(1, Math.max(0, p)) : 0;
     if (sorted.length === 1) {
       return sorted[0];
     }
@@ -63,9 +70,11 @@
   function simulateQueue(opts) {
     opts = opts || {};
     var rate = Number(opts.arrivalRatePerSec) || 0;
-    var service = Math.max(0.000001, Number(opts.serviceSecondsPerRequest) || 0);
-    var batch = Math.max(1, Math.floor(Number(opts.batchSize) || 1));
-    var maxRequests = Math.max(1, Math.min(Math.floor(Number(opts.maxRequests) || 120), HARD_REQUEST_CAP));
+    var service = Math.max(0.000001, Math.min(Number(opts.serviceSecondsPerRequest) || 0, 86400));
+    var batch = Math.max(1, Math.min(Math.floor(Number(opts.batchSize) || 1), HARD_REQUEST_CAP));
+    var mr = Number(opts.maxRequests);
+    if (opts.maxRequests === undefined || !isFinite(mr)) { mr = 120; }
+    var maxRequests = Math.max(1, Math.min(Math.floor(mr), HARD_REQUEST_CAP));
     var seed = (opts.seed == null) ? 42 : (Number(opts.seed) >>> 0);
     var rand = Random.mulberry32(seed);
 
@@ -76,6 +85,7 @@
         arrivals.push({ id: i, arrival: t });
         var u = rand();
         t += -Math.log(1 - u) / rate;
+        if (!isFinite(t)) { t = Number.MAX_VALUE; }
       }
     }
 
@@ -97,6 +107,7 @@
       var members = queue.splice(0, batch);
       var start = now;
       var end = start + service;
+      if (!isFinite(end)) { end = Number.MAX_VALUE; }
       busy += service;
       now = end;
       for (var m = 0; m < members.length; m++) {
@@ -118,15 +129,19 @@
     var horizon = n > 0 ? completions[n - 1].end : 0;
     var firstArrival = n > 0 ? completions[0].arrival : 0;
 
+    /* Overflowed inputs can still produce non finite metrics; they are
+       reported as null so the UI shows n/a rather than NaN. */
+    function fin(v) { return isFinite(v) ? v : null; }
+
     return {
       completions: completions,
       count: n,
-      p50: n > 0 ? roundTo(percentile(sojourns, 0.5), 6) : null,
-      p95: n > 0 ? roundTo(percentile(sojourns, 0.95), 6) : null,
-      meanWait: n > 0 ? roundTo(waits.reduce(function (s, w) { return s + w; }, 0) / n, 6) : null,
-      maxWait: n > 0 ? roundTo(Math.max.apply(null, waits), 6) : null,
-      utilization: horizon > 0 ? roundTo(busy / horizon, 6) : 0,
-      throughput: (n >= 2 && horizon > firstArrival) ? roundTo(n / (horizon - firstArrival), 6) : 0,
+      p50: n > 0 ? fin(roundTo(percentile(sojourns, 0.5), 6)) : null,
+      p95: n > 0 ? fin(roundTo(percentile(sojourns, 0.95), 6)) : null,
+      meanWait: n > 0 ? fin(roundTo(waits.reduce(function (s, w) { return s + w; }, 0) / n, 6)) : null,
+      maxWait: n > 0 ? fin(roundTo(Math.max.apply(null, waits), 6)) : null,
+      utilization: horizon > 0 ? fin(roundTo(busy / horizon, 6)) : 0,
+      throughput: (n >= 2 && horizon > firstArrival) ? fin(roundTo(n / (horizon - firstArrival), 6)) : 0,
       batchSize: batch,
       seed: seed
     };
@@ -137,6 +152,7 @@
    * row so rate comparisons are apples to apples.
    */
   function sweep(rates, opts) {
+    rates = rates || [];
     opts = opts || {};
     return rates.map(function (rate) {
       var res = simulateQueue({

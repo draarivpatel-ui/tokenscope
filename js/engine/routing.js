@@ -39,10 +39,20 @@
     return Math.min(0.99, Math.max(0.01, x));
   }
 
-  /* Deterministic confidence proxy for a model tier against a difficulty. */
+  /* Deterministic confidence proxy for a model tier against a difficulty.
+     A missing or non numeric difficulty fails closed at zero confidence so
+     the request escalates to the strongest available tier. */
   function confidenceFor(tier, difficulty) {
     var gap = Math.max(0, difficulty - tier);
-    return roundTo(0.92 - 0.15 * gap, 6);
+    var c = roundTo(0.92 - 0.15 * gap, 6);
+    return isFinite(c) ? Math.max(0.05, c) : 0;
+  }
+
+  /* Thresholds live on [0, 1]; a non finite rule threshold means never
+     escalate, matching the blank input semantics in the UI. */
+  function cleanThreshold(t, fallback) {
+    t = Number(t);
+    return isFinite(t) ? Math.min(1, Math.max(0, t)) : fallback;
   }
 
   /*
@@ -50,6 +60,8 @@
    * equals the entry category, and the entry has at least minInputTokens.
    */
   function pickRoute(entry, rules, defaultModelId) {
+    entry = entry || {};
+    rules = rules || [];
     for (var i = 0; i < rules.length; i++) {
       var rule = rules[i];
       if (rule.category && rule.category !== 'any' && rule.category !== entry.category) {
@@ -77,9 +89,14 @@
    * every attempt, the final model, cost and label verdict.
    */
   function replayEntry(entry, models, rules, opts) {
+    entry = entry || {};
+    models = models || [];
+    rules = rules || [];
     opts = opts || {};
+    if (!models.length) { return null; }
     var defaultModelId = opts.defaultModelId || (models[0] ? models[0].id : null);
-    var globalThreshold = (opts.escalateBelow == null) ? 0.75 : opts.escalateBelow;
+    var globalThreshold = cleanThreshold(
+      (opts.escalateBelow == null) ? 0.75 : opts.escalateBelow, 0.75);
     var jitter = opts.jitter || 0;
     var seed = (opts.seed == null) ? 1 : opts.seed;
 
@@ -90,7 +107,9 @@
     var route = pickRoute(entry, rules, defaultModelId);
     var startModel = byId[route.modelId] || sorted[0];
     var rule = route.ruleId ? ruleById(rules, route.ruleId) : null;
-    var threshold = rule ? (rule.escalateBelow == null ? null : rule.escalateBelow) : globalThreshold;
+    var threshold = rule
+      ? (rule.escalateBelow == null ? null : cleanThreshold(rule.escalateBelow, null))
+      : globalThreshold;
     var startIdx = Math.max(0, sorted.indexOf(startModel));
     var rand = Random.mulberry32(Random.hashSeed(seed, entry.id));
 
@@ -141,9 +160,12 @@
    */
   function replayLog(log, models, rules, opts) {
     opts = opts || {};
-    var rows = log.map(function (entry) {
+    log = log || [];
+    models = models || [];
+    rules = rules || [];
+    var rows = models.length ? log.map(function (entry) {
       return replayEntry(entry, models, rules, opts);
-    });
+    }) : [];
 
     var sorted = models.slice().sort(function (a, b) { return a.tier - b.tier; });
     var premium = sorted[sorted.length - 1];

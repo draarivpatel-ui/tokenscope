@@ -96,21 +96,24 @@
     return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  /* Non finite numbers render as n/a, never as $0.00 or "Infinity". */
   function fmtUSD2(v) {
+    if (!isFinite(v)) { return 'n/a'; }
     return '$' + v.toFixed(2);
   }
 
   function fmtSec(v) {
-    if (v == null) { return 'n/a'; }
+    if (v == null || !isFinite(v)) { return 'n/a'; }
     return v.toFixed(3) + ' s';
   }
 
   function fmtSec2(v) {
-    if (v == null) { return 'n/a'; }
+    if (v == null || !isFinite(v)) { return 'n/a'; }
     return v.toFixed(2) + ' s';
   }
 
   function fmtPct(v) {
+    if (!isFinite(v)) { return 'n/a'; }
     return (v * 100).toFixed(1) + '%';
   }
 
@@ -311,8 +314,10 @@
     var field = e.target.dataset.field;
     var value = parseFloat(e.target.value);
     state.models.forEach(function (model) {
+      /* Fixture quantities are never negative; an impossible value clamps
+         to zero so cost and latency math show zero or n/a, not refunds. */
       if (model.id === id && isFinite(value)) {
-        model[field] = value;
+        model[field] = Math.max(0, value);
       }
     });
     renderPlannerResults();
@@ -791,7 +796,7 @@
   }
 
   function renderRouteControls() {
-    fillModelSelect($('route-default'), 'nano');
+    fillModelSelect($('route-default'), state.models[0] ? state.models[0].id : '');
     renderRuleRows();
   }
 
@@ -859,7 +864,7 @@
       thrInput.setAttribute('aria-label', 'Rule ' + (i + 1) + ' escalate below confidence, blank means never');
       thrInput.addEventListener('input', function () {
         var v = parseFloat(thrInput.value);
-        rule.escalateBelow = isFinite(v) ? v : null;
+        rule.escalateBelow = isFinite(v) ? Math.min(1, Math.max(0, v)) : null;
       });
       thrField.appendChild(thrLabel);
       thrField.appendChild(thrInput);
@@ -879,9 +884,10 @@
   }
 
   function renderRouteReplay() {
+    var thr = readNum('route-threshold', 0.75);
     var opts = {
       defaultModelId: $('route-default').value,
-      escalateBelow: readNum('route-threshold', 0.75),
+      escalateBelow: isFinite(thr) ? Math.min(1, Math.max(0, thr)) : 0.75,
       jitter: 0,
       seed: 1
     };
@@ -1091,10 +1097,7 @@
     }
     tourEls.spotlight.style.display = '';
     card.classList.remove('is-centered');
-    target.scrollIntoView({
-      behavior: motionOk() ? 'smooth' : 'auto',
-      block: 'center'
-    });
+    target.scrollIntoView({ block: 'center' });
     window.requestAnimationFrame(function () {
       window.requestAnimationFrame(function () {
         placeTourCard(target);
@@ -1146,13 +1149,18 @@
     $('tour-start-hero').addEventListener('click', startTour);
     $('jump-planner').addEventListener('click', function () {
       activatePanel('planner');
-      $('panel-planner').scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', block: 'start' });
+      $('panel-planner').scrollIntoView({ block: 'start' });
     });
     document.addEventListener('keydown', function (e) {
       if (!tour.active) { return; }
-      if (e.key === 'Escape') { endTour(); }
-      else if (e.key === 'ArrowRight') { showTourStep(tour.step + 1); }
-      else if (e.key === 'ArrowLeft') { showTourStep(tour.step - 1); }
+      if (e.key === 'Escape') { endTour(); return; }
+      /* Do not hijack arrows while focus sits inside a control or on the
+         canvas; those need their caret, option or crosshair keys. */
+      var tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' ||
+          tag === 'CANVAS' || (e.target && e.target.isContentEditable)) { return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); showTourStep(tour.step + 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); showTourStep(tour.step - 1); }
     });
     window.addEventListener('scroll', repositionTourCard, true);
   }

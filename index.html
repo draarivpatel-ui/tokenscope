@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="TokenScope is an offline inference planning studio: model pricing fixtures, KV cache math, batch queueing simulation and route policy replay in one static page.">
   <meta name="author" content="Aariv Patel">
   <meta name="color-scheme" content="dark">
@@ -27,7 +28,6 @@
       </svg>
       <div class="brand-text">
         <span class="brand-name">TokenScope</span>
-        <span class="brand-sub">Inference Planning Studio</span>
       </div>
     </div>
     <p class="header-status"><span class="status-dot" aria-hidden="true"></span>Offline Fixture Build</p>
@@ -39,7 +39,6 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">Plan <span class="accent-word">Inference</span> Before You Ship</h1>
-        <p class="lede">TokenScope is an inference planning studio for people shipping LLM features. Compare model tiers, check KV cache headroom, simulate batching, and rehearse a routing policy, all in one offline page built on fixture data you can edit.</p>
         <ul class="spec-row" aria-label="Studio facts">
           <li>Fixture Data Only</li>
           <li>Runs Fully Offline</li>

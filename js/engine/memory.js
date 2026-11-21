@@ -29,18 +29,43 @@
     int4: 0.5
   };
 
+  /* Dimensions are clamped to generous finite ceilings so hostile values
+     can neither mint phantom budget (negative params subtract negative
+     weights) nor overflow a product into Infinity. */
+  function dim(v, cap) {
+    v = Number(v);
+    if (!isFinite(v)) { return 0; }
+    return Math.min(cap, Math.max(0, v));
+  }
+
+  function cleanCfg(cfg) {
+    cfg = cfg || {};
+    return {
+      paramsBillions: dim(cfg.paramsBillions, 1e9),
+      layers: dim(cfg.layers, 1e4),
+      kvHeads: dim(cfg.kvHeads, 1e4),
+      headDim: dim(cfg.headDim, 1e4),
+      contextTokens: dim(cfg.contextTokens, 1e9),
+      weightQuant: cfg.weightQuant,
+      kvQuant: cfg.kvQuant,
+      budgetGB: dim(cfg.budgetGB, 1e9)
+    };
+  }
+
   function kvBytesPerToken(cfg) {
+    cfg = cfg || {};
     var bytes = QUANT_BYTES[cfg.kvQuant] != null ? QUANT_BYTES[cfg.kvQuant] : 2;
-    return 2 * cfg.layers * cfg.kvHeads * cfg.headDim * bytes;
+    return 2 * dim(cfg.layers, 1e4) * dim(cfg.kvHeads, 1e4) * dim(cfg.headDim, 1e4) * bytes;
   }
 
   function kvCacheBytes(cfg) {
-    return kvBytesPerToken(cfg) * cfg.contextTokens;
+    cfg = cfg || {};
+    return kvBytesPerToken(cfg) * dim(cfg.contextTokens, 1e9);
   }
 
   function weightBytes(paramsBillions, weightQuant) {
     var bytes = QUANT_BYTES[weightQuant] != null ? QUANT_BYTES[weightQuant] : 2;
-    return paramsBillions * 1e9 * bytes;
+    return dim(paramsBillions, 1e9) * 1e9 * bytes;
   }
 
   function toGB(bytes) {
@@ -64,6 +89,7 @@
    *        weightQuant, kvQuant, budgetGB }
    */
   function fitReport(cfg) {
+    cfg = cleanCfg(cfg);
     var perToken = kvBytesPerToken(cfg);
     var perSequence = perToken * cfg.contextTokens;
     var weights = weightBytes(cfg.paramsBillions, cfg.weightQuant);
@@ -97,6 +123,7 @@
    * carries a label, the full expression, and the computed value.
    */
   function buildSteps(cfg) {
+    cfg = cleanCfg(cfg);
     var report = fitReport(cfg);
     var kvBytes = QUANT_BYTES[cfg.kvQuant] != null ? QUANT_BYTES[cfg.kvQuant] : 2;
     var wBytes = QUANT_BYTES[cfg.weightQuant] != null ? QUANT_BYTES[cfg.weightQuant] : 2;

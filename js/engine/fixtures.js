@@ -69,6 +69,7 @@
   }
 
   function summarizeLog(log) {
+    log = log || [];
     var byCategory = {};
     var byDifficulty = {};
     var totalInput = 0;
