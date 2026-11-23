@@ -12,6 +12,11 @@
   var Memory = window.TokenScopeMemory;
   var Queue = window.TokenScopeQueue;
   var Routing = window.TokenScopeRouting;
+  var SloLab = window.TokenScopeSloLab;
+
+  /* The lab script is optional: without it the SLO Lab tab and panel hide
+     cleanly and the rest of the studio is untouched. */
+  var LAB_OK = !!SloLab;
 
   var TAB_IDS = ['planner', 'memory', 'sim', 'route'];
   var TAB_EL = {
@@ -26,6 +31,11 @@
     sim: 'panel-sim',
     route: 'panel-route'
   };
+  if (LAB_OK) {
+    TAB_IDS.push('lab');
+    TAB_EL.lab = 'tab-lab';
+    PANEL_EL.lab = 'panel-lab';
+  }
 
   var SWEEP_RATES = [0.5, 1, 2, 3, 4, 6];
   var CATEGORIES = Fixtures.CATEGORIES;
@@ -175,6 +185,7 @@
   }
 
   function activatePanel(name) {
+    if (TAB_IDS.indexOf(name) === -1) { name = TAB_IDS[0]; }
     currentTab = name;
     TAB_IDS.forEach(function (tab) {
       var active = tab === name;
@@ -192,6 +203,10 @@
     if (name === 'sim') {
       drawSimChart(lastSweep);
     }
+    if (name === 'lab') {
+      renderLab();
+    }
+    updateShareHash();
   }
 
   function wireTabs() {
@@ -979,6 +994,515 @@
     $('route-threshold').addEventListener('input', debounce(renderRouteReplay, 200));
   }
 
+  /* ---------- slo and pareto lab ---------- */
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var LAB_CHART_M = { top: 30, right: 20, bottom: 50, left: 64 };
+  var LAB_CHART_W = 720;
+  var LAB_CHART_H = 380;
+
+  var labState = LAB_OK ? SloLab.normalizeState({}) : null;
+  var labChartFocus = 0;
+  var labTestsRan = false;
+  var labLastReport = null;
+
+  function updateShareHash() {
+    if (!LAB_OK) { return; }
+    var withTab = {};
+    for (var k in labState) {
+      if (Object.prototype.hasOwnProperty.call(labState, k)) { withTab[k] = labState[k]; }
+    }
+    withTab.tab = currentTab;
+    var hash = SloLab.encodeStateHash(withTab, TAB_IDS);
+    try {
+      window.history.replaceState(null, '', hash);
+    } catch (err) { /* file:// or locked history: the link input still shows it */ }
+    var share = $('lab-share');
+    if (share) {
+      share.value = window.location.href.split('#')[0] + hash;
+    }
+  }
+
+  function restoreShareHash() {
+    var decoded = SloLab.decodeStateHash(window.location.hash, TAB_IDS);
+    if (decoded) {
+      labState = decoded;
+      syncLabControls();
+      return decoded.tab;
+    }
+    return null;
+  }
+
+  function syncLabControls() {
+    if (!LAB_OK) { return; }
+    var s = SloLab.normalizeState(labState);
+    labState = s;
+    $('lab-workload').value = s.workload;
+    $('lab-slo').value = s.sloMs;
+    $('lab-slo-out').textContent = Math.round(s.sloMs) + ' ms';
+    $('lab-mem').value = s.memGB;
+    $('lab-mem-out').textContent = s.memGB + ' GB';
+    $('lab-target').value = s.targetSeq;
+    $('lab-escalate').value = s.escalateBelow;
+  }
+
+  function fillLabWorkloadSelect() {
+    var select = $('lab-workload');
+    select.innerHTML = '';
+    SloLab.WORKLOAD_IDS.forEach(function (id) {
+      var w = SloLab.WORKLOADS[id];
+      var opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = w.name;
+      select.appendChild(opt);
+    });
+  }
+
+  function labRowFor(policyId) {
+    var rows = labLastReport ? labLastReport.rows : [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].policyId === policyId) { return rows[i]; }
+    }
+    return null;
+  }
+
+  function fmtMs(v) {
+    if (v == null || !isFinite(v)) { return 'n/a'; }
+    return v.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ms';
+  }
+
+  function renderLabCliff(report) {
+    var c = report.cliff;
+    var host = $('lab-cliff-stats');
+    host.innerHTML = '';
+    host.appendChild(statBlock('Workload p95 Context', c.contextTokens.toLocaleString('en-US') + ' tokens'));
+    host.appendChild(statBlock('Memory Left For KV', c.freeForKvGB.toFixed(2) + ' GB'));
+    host.appendChild(statBlock('Capacity At Context', c.capacityAtContext.toLocaleString('en-US') + ' seq', 'hero'));
+    host.appendChild(statBlock('Cliff Context At Target ' + report.state.targetSeq,
+      c.cliffContextTokens > 0 ? c.cliffContextTokens.toLocaleString('en-US') + ' tokens' : 'none'));
+
+    var verdict = $('lab-cliff-verdict');
+    if (c.capacityAtContext < 1) {
+      verdict.className = 'verdict is-over';
+      verdict.textContent = 'Over Budget. At ' + c.freeForKvGB.toFixed(2) +
+        ' GB of free KV space not even one full context sequence fits; the cliff context is zero.';
+    } else if (c.capacityAtContext < report.state.targetSeq) {
+      verdict.className = 'verdict is-tight';
+      verdict.textContent = 'Below Target. The budget holds ' + c.capacityAtContext +
+        ' concurrent sequences at the workload context, under the target ' + report.state.targetSeq +
+        '. Concurrency drops below target once context passes ' + c.cliffContextTokens.toLocaleString('en-US') + ' tokens.';
+    } else {
+      verdict.className = 'verdict is-ok';
+      verdict.textContent = 'Headroom. The budget holds ' + c.capacityAtContext +
+        ' concurrent sequences at the workload context and stays at or above the target ' +
+        report.state.targetSeq + ' until ' + c.cliffContextTokens.toLocaleString('en-US') + ' tokens.';
+    }
+  }
+
+  function renderLabTable(report) {
+    var body = $('lab-table-body');
+    body.innerHTML = '';
+    report.rows.forEach(function (row) {
+      var tr = document.createElement('tr');
+      if (row.policyId === labState.policy) { tr.className = 'is-selected'; }
+
+      var policyTd = document.createElement('td');
+      var btn = el('button', 'policy-pick', row.name);
+      btn.type = 'button';
+      btn.dataset.policy = row.policyId;
+      btn.setAttribute('aria-label', 'Select the ' + row.name + ' policy');
+      btn.addEventListener('click', function () {
+        labState.policy = row.policyId;
+        renderLab();
+      });
+      policyTd.appendChild(btn);
+      if (report.pareto.indexOf(row.policyId) !== -1) {
+        policyTd.appendChild(el('span', 'pareto-flag', 'Pareto'));
+      }
+      tr.appendChild(policyTd);
+
+      tr.appendChild(el('td', null, '$' + row.costPerRequest.toFixed(6)));
+      tr.appendChild(el('td', null, fmtUSD2(row.monthlyCost)));
+      tr.appendChild(el('td', null, fmtMs(row.p50Ms)));
+      tr.appendChild(el('td', null, fmtMs(row.p95Ms)));
+      tr.appendChild(el('td', null, (row.sloAttainment * 100).toFixed(1) + '%'));
+      tr.appendChild(el('td', null, row.savingsVsPremiumPct.toFixed(1) + '%'));
+      tr.appendChild(el('td', row.meetsSlo ? 'result-ok' : 'result-miss',
+        row.meetsSlo ? 'Yes' : 'No'));
+      body.appendChild(tr);
+    });
+  }
+
+  function labSvg(tag, attrs) {
+    var node = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, k)) {
+        node.setAttribute(k, attrs[k]);
+      }
+    }
+    return node;
+  }
+
+  function labPointText(row) {
+    return row.name + ', $' + row.costPerRequest.toFixed(6) +
+      ' per request, p95 ' + fmtMs(row.p95Ms) +
+      ', SLO attainment ' + (row.sloAttainment * 100).toFixed(1) + '%';
+  }
+
+  function setLabReadout(text) {
+    var read = $('lab-chart-readout');
+    var live = $('lab-chart-live');
+    if (read) { read.textContent = text; }
+    if (live) { live.textContent = text; }
+  }
+
+  function renderLabChart(report) {
+    var svg = $('lab-chart');
+    svg.innerHTML = '';
+    var m = LAB_CHART_M;
+    var plotW = LAB_CHART_W - m.left - m.right;
+    var plotH = LAB_CHART_H - m.top - m.bottom;
+
+    var costs = report.rows.map(function (r) { return r.costPerRequest; })
+      .filter(function (v) { return isFinite(v) && v > 0; });
+    var p95s = report.rows.map(function (r) { return r.p95Ms; })
+      .filter(function (v) { return isFinite(v); });
+    if (!costs.length || !p95s.length) {
+      svg.appendChild(labSvg('text', {
+        x: m.left, y: m.top + 20, fill: CHART.muted, 'font-size': '12'
+      })).textContent = 'No finite points to chart.';
+      return;
+    }
+
+    var xMin = Math.pow(10, Math.floor(Math.log(Math.min.apply(null, costs)) / Math.LN10));
+    var xMax = Math.pow(10, Math.ceil(Math.log(Math.max.apply(null, costs)) / Math.LN10));
+    if (xMax <= xMin) { xMax = xMin * 10; }
+    var yMax = Math.max(niceCeil(Math.max.apply(null, p95s) * 1.08), report.state.sloMs * 1.05);
+
+    function xPos(cost) {
+      var f = (Math.log(cost) / Math.LN10 - Math.log(xMin) / Math.LN10) /
+        (Math.log(xMax) / Math.LN10 - Math.log(xMin) / Math.LN10);
+      return m.left + f * plotW;
+    }
+    function yPos(ms) {
+      return m.top + plotH - (ms / yMax) * plotH;
+    }
+
+    /* Horizontal grid with y labels. */
+    var yDivs = 4;
+    for (var g = 0; g <= yDivs; g++) {
+      var vy = yMax * g / yDivs;
+      var py = yPos(vy);
+      svg.appendChild(labSvg('line', {
+        x1: m.left, y1: py, x2: m.left + plotW, y2: py,
+        stroke: g === 0 ? CHART.gridStrong : CHART.grid, 'stroke-width': '1'
+      }));
+      var yl = labSvg('text', {
+        x: m.left - 8, y: py + 3, fill: CHART.muted, 'font-size': '10',
+        'text-anchor': 'end'
+      });
+      yl.textContent = vy >= 1000 ? (vy / 1000).toFixed(1) + 's' : Math.round(vy) + 'ms';
+      svg.appendChild(yl);
+    }
+
+    /* Log decade grid with x labels. */
+    var decades = Math.round(Math.log(xMax / xMin) / Math.LN10);
+    for (var d = 0; d <= decades; d++) {
+      var cv = xMin * Math.pow(10, d);
+      var px = xPos(cv);
+      svg.appendChild(labSvg('line', {
+        x1: px, y1: m.top, x2: px, y2: m.top + plotH,
+        stroke: CHART.grid, 'stroke-width': '1'
+      }));
+      var xl = labSvg('text', {
+        x: px, y: m.top + plotH + 14, fill: CHART.muted, 'font-size': '10',
+        'text-anchor': 'middle'
+      });
+      xl.textContent = '$' + cv.toPrecision(1);
+      svg.appendChild(xl);
+    }
+
+    /* Axis titles. */
+    var xt = labSvg('text', {
+      x: m.left + plotW / 2, y: LAB_CHART_H - 8, fill: CHART.muted,
+      'font-size': '10', 'text-anchor': 'middle'
+    });
+    xt.textContent = 'Cost per request, USD (log scale)';
+    svg.appendChild(xt);
+    var yt = labSvg('text', { x: m.left, y: 14, fill: CHART.muted, 'font-size': '10' });
+    yt.textContent = 'p95 latency';
+    svg.appendChild(yt);
+
+    /* SLO threshold line. */
+    var sloY = yPos(report.state.sloMs);
+    svg.appendChild(labSvg('line', {
+      x1: m.left, y1: sloY, x2: m.left + plotW, y2: sloY,
+      stroke: '#e6b450', 'stroke-width': '1.5', 'stroke-dasharray': '6 4'
+    }));
+    var sloLabel = labSvg('text', {
+      x: m.left + plotW - 4, y: sloY - 6, fill: '#e6b450',
+      'font-size': '10', 'text-anchor': 'end'
+    });
+    sloLabel.textContent = 'SLO ' + fmtMs(report.state.sloMs);
+    svg.appendChild(sloLabel);
+
+    /* Pareto hull through frontier points sorted by cost. */
+    var hull = report.rows.filter(function (r) {
+      return report.pareto.indexOf(r.policyId) !== -1 && isFinite(r.p95Ms) && isFinite(r.costPerRequest) && r.costPerRequest > 0;
+    }).sort(function (a, b) { return a.costPerRequest - b.costPerRequest; });
+    if (hull.length > 1) {
+      var path = hull.map(function (r, i) {
+        return (i === 0 ? 'M' : 'L') + xPos(r.costPerRequest).toFixed(1) + ' ' + yPos(r.p95Ms).toFixed(1);
+      }).join(' ');
+      svg.appendChild(labSvg('path', {
+        d: path, fill: 'none', stroke: '#3ad6e8', 'stroke-width': '2',
+        'stroke-linejoin': 'round'
+      }));
+    }
+
+    /* Policy markers, keyboard focusable. */
+    report.rows.forEach(function (row, idx) {
+      if (!isFinite(row.p95Ms) || !isFinite(row.costPerRequest) || row.costPerRequest <= 0) { return; }
+      var onFrontier = report.pareto.indexOf(row.policyId) !== -1;
+      var isSel = row.policyId === labState.policy;
+      if (isSel) {
+        svg.appendChild(labSvg('circle', {
+          cx: xPos(row.costPerRequest), cy: yPos(row.p95Ms), r: '11',
+          fill: 'none', stroke: '#3ad6e8', 'stroke-width': '1.5',
+          'stroke-dasharray': '3 3'
+        }));
+      }
+      var dot = labSvg('circle', {
+        cx: xPos(row.costPerRequest), cy: yPos(row.p95Ms), r: '6',
+        fill: onFrontier ? '#3ad6e8' : '#10141b',
+        stroke: onFrontier ? '#3ad6e8' : '#7d8794', 'stroke-width': '1.5',
+        'class': 'pareto-point', tabindex: '0', role: 'button',
+        'data-policy': row.policyId, 'data-idx': String(idx),
+        'aria-label': labPointText(row) + (isSel ? ', selected' : '')
+      });
+      dot.addEventListener('click', function () {
+        labState.policy = row.policyId;
+        labChartFocus = idx;
+        renderLab();
+      });
+      dot.addEventListener('focus', function () {
+        labChartFocus = idx;
+        setLabReadout(labPointText(row) + '. Press Enter to select this policy.');
+      });
+      dot.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          labState.policy = row.policyId;
+          renderLab();
+          var next = svg.querySelector('[data-policy="' + row.policyId + '"]');
+          if (next) { next.focus(); }
+        }
+      });
+      svg.appendChild(dot);
+
+      var lbl = labSvg('text', {
+        x: xPos(row.costPerRequest) + 9, y: yPos(row.p95Ms) - 7,
+        fill: isSel ? '#6ee6f2' : CHART.muted, 'font-size': '10'
+      });
+      lbl.textContent = row.name;
+      svg.appendChild(lbl);
+    });
+  }
+
+  function renderLabDetail(report) {
+    var row = labRowFor(labState.policy) || report.rows[0];
+    var host = $('lab-detail');
+    host.innerHTML = '';
+    if (!row) {
+      $('lab-detail-name').textContent = '';
+      $('lab-detail-verdict').textContent = '';
+      return;
+    }
+    $('lab-detail-name').textContent = row.name + '. ' + SloLab.POLICIES[row.policyId].blurb;
+    host.appendChild(statBlock('Cost Per Request', '$' + row.costPerRequest.toFixed(6), 'hero'));
+    host.appendChild(statBlock('Monthly Cost', fmtUSD2(row.monthlyCost)));
+    host.appendChild(statBlock('p50 Latency', fmtMs(row.p50Ms)));
+    host.appendChild(statBlock('p95 Latency', fmtMs(row.p95Ms)));
+    host.appendChild(statBlock('SLO Attainment', (row.sloAttainment * 100).toFixed(1) + '%'));
+    host.appendChild(statBlock('Savings Vs Premium', row.savingsVsPremiumPct.toFixed(1) + '%'));
+    host.appendChild(statBlock('Escalations', String(row.escalations)));
+    host.appendChild(statBlock('Concurrency', row.effectiveConcurrency + ' seq'));
+
+    var verdict = $('lab-detail-verdict');
+    if (row.meetsSlo && row.policyId === report.recommendedPolicyId) {
+      verdict.className = 'verdict is-ok';
+      verdict.textContent = 'Cheapest SLO Pass. ' + row.name + ' holds p95 inside the ' +
+        fmtMs(report.state.sloMs) + ' budget at the lowest cost of any policy that passes.';
+    } else if (row.meetsSlo) {
+      verdict.className = 'verdict is-ok';
+      verdict.textContent = 'Inside SLO. p95 ' + fmtMs(row.p95Ms) + ' stays under the ' +
+        fmtMs(report.state.sloMs) + ' target, though a cheaper pass exists.';
+    } else {
+      verdict.className = 'verdict is-over';
+      verdict.textContent = 'Outside SLO. p95 ' + fmtMs(row.p95Ms) + ' misses the ' +
+        fmtMs(report.state.sloMs) + ' target; attainment is ' +
+        (row.sloAttainment * 100).toFixed(1) + '%.';
+    }
+  }
+
+  function downloadText(name, text, mime) {
+    try {
+      var blob = new Blob([text], { type: mime || 'text/plain' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (err) { /* download unsupported: exports still readable in verify */ }
+  }
+
+  function renderLabExports(bundle) {
+    $('lab-digest').textContent = bundle.sha256;
+  }
+
+  function runLabVerifyDemo() {
+    var out = $('lab-verify-out');
+    out.innerHTML = '';
+    var bundle = SloLab.getReportBundle(labState, state.models);
+    var clean = SloLab.verifyReport(bundle.json);
+    var ok = el('span', clean.valid ? 'verify-ok' : 'verify-caught',
+      clean.valid ? 'Verify: digest matches the canonical payload. ' : 'Verify failed: ' + clean.reason + ' ');
+    out.appendChild(ok);
+    var tampered = JSON.parse(bundle.json);
+    if (tampered.policies && tampered.policies[0]) {
+      tampered.policies[0].totalCostUsd = tampered.policies[0].totalCostUsd + 1;
+    }
+    var caught = SloLab.verifyReport(tampered);
+    out.appendChild(el('span', caught.valid ? 'verify-ok' : 'verify-caught',
+      caught.valid
+        ? 'Tamper: edited cost still verified (unexpected).'
+        : 'Tamper: one edited cost field was caught by the digest.'));
+  }
+
+  function runLabSelfTests() {
+    var results = SloLab.runSelfTests(state.models);
+    var list = $('lab-tests-list');
+    list.innerHTML = '';
+    var passed = 0;
+    results.forEach(function (r) {
+      if (r.pass) { passed++; }
+      var li = document.createElement('li');
+      li.appendChild(el('span', 'tests-status ' + (r.pass ? 'tests-pass' : 'tests-fail'),
+        r.pass ? 'PASS' : 'FAIL'));
+      var body = el('span', null, r.name + ' ');
+      var detail = el('span', 'tests-detail', r.detail);
+      body.appendChild(detail);
+      li.appendChild(body);
+      list.appendChild(li);
+    });
+    var count = $('lab-tests-count');
+    count.textContent = passed + '/' + results.length + ' checks passing';
+    count.className = 'tests-count ' + (passed === results.length ? 'is-clean' : 'is-failing');
+    labTestsRan = true;
+  }
+
+  function renderLab() {
+    if (!LAB_OK) { return; }
+    labState = SloLab.normalizeState(labState);
+    var bundle = SloLab.getReportBundle(labState, state.models);
+    labLastReport = bundle.report;
+    renderLabCliff(bundle.report);
+    renderLabTable(bundle.report);
+    renderLabChart(bundle.report);
+    renderLabDetail(bundle.report);
+    renderLabExports(bundle);
+    updateShareHash();
+    if (!labTestsRan) { runLabSelfTests(); }
+  }
+
+  function wireLab() {
+    if (!LAB_OK) {
+      /* Author display rules beat the UA [hidden] rule, so hide inline. */
+      var tabBtn = $('tab-lab');
+      var panel = $('panel-lab');
+      if (tabBtn) { tabBtn.style.display = 'none'; }
+      if (panel) { panel.style.display = 'none'; }
+      return;
+    }
+    fillLabWorkloadSelect();
+    syncLabControls();
+
+    $('lab-workload').addEventListener('change', function () {
+      var id = $('lab-workload').value;
+      labState.workload = id;
+      labState.sloMs = SloLab.WORKLOADS[id].defaultSloMs;
+      syncLabControls();
+      renderLab();
+    });
+    var debouncedLab = debounce(renderLab, 120);
+    $('lab-slo').addEventListener('input', function () {
+      var v = parseFloat($('lab-slo').value);
+      if (isFinite(v)) { labState.sloMs = v; }
+      $('lab-slo-out').textContent = Math.round(labState.sloMs) + ' ms';
+      debouncedLab();
+    });
+    $('lab-mem').addEventListener('input', function () {
+      var v = parseFloat($('lab-mem').value);
+      if (isFinite(v)) { labState.memGB = v; }
+      $('lab-mem-out').textContent = labState.memGB + ' GB';
+      debouncedLab();
+    });
+    $('lab-target').addEventListener('input', function () {
+      var v = parseFloat($('lab-target').value);
+      if (isFinite(v)) { labState.targetSeq = Math.round(v); }
+      debouncedLab();
+    });
+    $('lab-escalate').addEventListener('input', function () {
+      var v = parseFloat($('lab-escalate').value);
+      if (isFinite(v)) { labState.escalateBelow = Math.min(1, Math.max(0, v)); }
+      debouncedLab();
+    });
+
+    $('lab-chart').addEventListener('keydown', function (e) {
+      var rows = labLastReport ? labLastReport.rows : [];
+      if (!rows.length) { return; }
+      var next = null;
+      if (e.key === 'ArrowRight') { next = (labChartFocus + 1) % rows.length; }
+      else if (e.key === 'ArrowLeft') { next = (labChartFocus - 1 + rows.length) % rows.length; }
+      if (next !== null) {
+        e.preventDefault();
+        labChartFocus = next;
+        var marker = $('lab-chart').querySelector('[data-idx="' + next + '"]');
+        if (marker) { marker.focus(); }
+      }
+    });
+
+    $('lab-export-json').addEventListener('click', function () {
+      var b = SloLab.getReportBundle(labState, state.models);
+      downloadText('tokenscope-slo-report.json', b.json, 'application/json');
+    });
+    $('lab-export-csv').addEventListener('click', function () {
+      var b = SloLab.getReportBundle(labState, state.models);
+      downloadText('tokenscope-slo-report.csv', b.csv, 'text/csv');
+    });
+    $('lab-export-md').addEventListener('click', function () {
+      var b = SloLab.getReportBundle(labState, state.models);
+      downloadText('tokenscope-slo-report.md', b.markdown, 'text/markdown');
+    });
+    $('lab-verify').addEventListener('click', runLabVerifyDemo);
+    $('lab-tests-run').addEventListener('click', runLabSelfTests);
+    $('lab-copy-link').addEventListener('click', function () {
+      var share = $('lab-share');
+      var done = function () {
+        share.focus();
+        share.select();
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(share.value).then(done, done);
+      } else {
+        done();
+      }
+    });
+  }
+
   /* ---------- guided tour ---------- */
 
   var TOUR_STEPS = [
@@ -1019,12 +1543,22 @@
       body: 'Compose cheap model first routing with confidence based escalation, then replay it against a labeled synthetic request log to see cost and quality tradeoffs.'
     },
     {
+      panel: 'lab',
+      selector: '#lab-chart-card',
+      title: 'Compare Serving Policies',
+      body: 'The SLO lab replays five serving policies over seeded synthetic workloads, solves the KV cache concurrency cliff exactly, and stamps every export with a verifiable SHA-256 digest you can share as a link.'
+    },
+    {
       panel: null,
       selector: '#footer-note',
       title: 'Where Live Data Would Go',
       body: 'This build makes no network requests. The README documents exactly where a Nebius inference API key would plug in when you want a live build. That is the tour; enjoy the studio.'
     }
   ];
+
+  if (!LAB_OK) {
+    TOUR_STEPS = TOUR_STEPS.filter(function (s) { return s.panel !== 'lab'; });
+  }
 
   var tour = { active: false, step: 0, opener: null };
   var tourEls = {};
@@ -1174,6 +1708,7 @@
     wireSim();
     wireRoute();
     wireTour();
+    wireLab();
 
     renderPlannerFixtures();
     renderPlannerResults();
@@ -1181,6 +1716,10 @@
     renderSimData();
     renderRouteControls();
     renderRouteReplay();
+
+    var restoredTab = LAB_OK ? restoreShareHash() : null;
+    if (restoredTab) { activatePanel(restoredTab); }
+    if (LAB_OK) { updateShareHash(); }
     moveTabIndicator();
 
     window.addEventListener('resize', debounce(function () {

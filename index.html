@@ -75,6 +75,7 @@
         <button class="tab" role="tab" id="tab-memory" aria-selected="false" aria-controls="panel-memory" tabindex="-1" type="button"><span class="tab-index" aria-hidden="true">02</span>Memory Fit</button>
         <button class="tab" role="tab" id="tab-sim" aria-selected="false" aria-controls="panel-sim" tabindex="-1" type="button"><span class="tab-index" aria-hidden="true">03</span>Batch Simulator</button>
         <button class="tab" role="tab" id="tab-route" aria-selected="false" aria-controls="panel-route" tabindex="-1" type="button"><span class="tab-index" aria-hidden="true">04</span>Route Builder</button>
+        <button class="tab" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab" tabindex="-1" type="button"><span class="tab-index" aria-hidden="true">05</span>SLO Lab</button>
       </div>
     </nav>
 
@@ -331,6 +332,115 @@
       </div>
     </section>
 
+    <section id="panel-lab" class="panel" role="tabpanel" aria-labelledby="tab-lab" tabindex="0" hidden>
+      <div class="panel-head">
+        <h2>SLO And Pareto Lab</h2>
+        <p>Five serving policies compared on cost, p95 latency and SLO attainment across four deterministic synthetic workloads. The KV cache cliff is solved exactly, and every export carries the same SHA-256 integrity digest.</p>
+      </div>
+      <div class="panel-grid">
+        <div class="mod" id="lab-controls-card">
+          <h3>Workload And SLO</h3>
+          <p class="fixture-note"><span class="tag">Synthetic</span> Four seeded workload regimes. Each regenerates an identical request log on every load.</p>
+          <div class="field">
+            <label for="lab-workload">Workload Regime</label>
+            <select id="lab-workload"></select>
+          </div>
+          <div class="field">
+            <label for="lab-slo">SLO Target, p95 Latency</label>
+            <input id="lab-slo" type="range" min="250" max="30000" step="250" value="2500">
+            <output id="lab-slo-out" class="range-out" for="lab-slo">2500 ms</output>
+          </div>
+          <div class="field">
+            <label for="lab-mem">Memory Budget (GB)</label>
+            <input id="lab-mem" type="range" min="8" max="160" step="1" value="24">
+            <output id="lab-mem-out" class="range-out" for="lab-mem">24 GB</output>
+          </div>
+          <div class="field-pair">
+            <div class="field">
+              <label for="lab-target">Target Concurrent Sequences</label>
+              <input id="lab-target" type="number" min="1" max="64" step="1" value="8" inputmode="numeric">
+            </div>
+            <div class="field">
+              <label for="lab-escalate">Escalate Below Confidence</label>
+              <input id="lab-escalate" type="number" min="0" max="1" step="0.05" value="0.8" inputmode="decimal">
+            </div>
+          </div>
+          <p class="hint">Changing regime resets the SLO slider to that regime's reference target. Escalation applies to the three cascade style policies; the SLO guarded policy also reserves part of the budget for queue wait.</p>
+        </div>
+        <div class="mod corner-ticks" id="lab-cliff-card">
+          <h3>KV Cache Cliff</h3>
+          <div id="lab-cliff-stats" class="result-grid" aria-live="polite"></div>
+          <p id="lab-cliff-verdict" class="verdict"></p>
+        </div>
+        <div class="mod mod-wide" id="lab-table-card">
+          <h3>Five Policy Comparator</h3>
+          <div class="table-scroll">
+            <table class="data-table" id="lab-table">
+              <caption class="visually-hidden">Cost, latency, SLO attainment and savings for each serving policy</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Policy</th>
+                  <th scope="col">Cost Per Request</th>
+                  <th scope="col">Monthly Cost</th>
+                  <th scope="col">p50 Latency</th>
+                  <th scope="col">p95 Latency</th>
+                  <th scope="col">SLO Attainment</th>
+                  <th scope="col">Savings Vs Premium</th>
+                  <th scope="col">Meets SLO</th>
+                </tr>
+              </thead>
+              <tbody id="lab-table-body"></tbody>
+            </table>
+          </div>
+          <p class="hint">Costs bill every escalated attempt. Latency pairs simulated queue wait under the KV bounded concurrency with per request decode time.</p>
+        </div>
+        <div class="mod mod-wide corner-ticks" id="lab-chart-card">
+          <h3>Cost Vs p95 Pareto Frontier</h3>
+          <svg id="lab-chart" viewBox="0 0 720 380" role="group" tabindex="0" aria-label="Pareto chart of cost per request against p95 latency for the five policies. Focus the chart and use the left and right arrow keys to move between policies; Enter selects one."></svg>
+          <p id="lab-chart-readout" class="crosshair-readout">Focus a policy marker to read its cost and p95 latency, or activate it to select the policy.</p>
+          <p id="lab-chart-live" class="visually-hidden" aria-live="polite"></p>
+          <p class="chart-legend">
+            <span class="legend-item"><span class="legend-swatch swatch-pareto" aria-hidden="true"></span>Pareto Frontier</span>
+            <span class="legend-item"><span class="legend-swatch swatch-slo" aria-hidden="true"></span>SLO Target</span>
+            <span class="legend-item"><span class="legend-dot" aria-hidden="true"></span>Policy Point</span>
+          </p>
+        </div>
+        <div class="mod" id="lab-detail-card">
+          <h3>Selected Policy</h3>
+          <p id="lab-detail-name" class="lab-policy-name"></p>
+          <div id="lab-detail" class="result-grid" aria-live="polite"></div>
+          <p id="lab-detail-verdict" class="verdict"></p>
+        </div>
+        <div class="mod" id="lab-export-card">
+          <h3>Audited Report Export</h3>
+          <p class="fixture-note"><span class="tag">Digest</span> One SHA-256 checksum stamps the page, JSON, CSV and Markdown. Any edit or truncation is caught on verify.</p>
+          <p class="digest-line">SHA-256 <span id="lab-digest" class="digest-value">computing</span></p>
+          <div class="export-actions">
+            <button id="lab-export-json" class="btn btn-ghost btn-small" type="button">Download JSON</button>
+            <button id="lab-export-csv" class="btn btn-ghost btn-small" type="button">Download CSV</button>
+            <button id="lab-export-md" class="btn btn-ghost btn-small" type="button">Download Markdown</button>
+            <button id="lab-verify" class="btn btn-ghost btn-small" type="button">Verify Then Tamper</button>
+          </div>
+          <div class="field">
+            <label for="lab-share">Share Link (#ts= Bookmark)</label>
+            <input id="lab-share" type="text" readonly value="">
+          </div>
+          <div class="export-actions">
+            <button id="lab-copy-link" class="btn btn-primary btn-small" type="button">Copy Share Link</button>
+          </div>
+          <p id="lab-verify-out" class="verify-out" aria-live="polite"></p>
+        </div>
+        <div class="mod mod-wide" id="lab-tests-card">
+          <h3>In-Page Self-Tests</h3>
+          <div class="export-actions">
+            <button id="lab-tests-run" class="btn btn-ghost btn-small" type="button">Run Self-Tests</button>
+            <span id="lab-tests-count" class="tests-count" aria-live="polite"></span>
+          </div>
+          <ul id="lab-tests-list" class="tests-list"></ul>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <footer class="site-footer">
@@ -352,6 +462,7 @@
   <script src="js/engine/queue.js"></script>
   <script src="js/engine/fixtures.js"></script>
   <script src="js/engine/routing.js"></script>
+  <script src="js/engine/slo-lab.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

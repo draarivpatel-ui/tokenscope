@@ -48,7 +48,7 @@ test('DOM Smoke 06: index.html contains exactly one <h1> element', () => {
 
 test('DOM Smoke 07: heading hierarchy in index.html never skips levels', () => {
   const levels = [...indexHtml.matchAll(/<h([1-6])\b/gi)].map((m) => Number(m[1]));
-  assert.equal(levels.length, 20);
+  assert.equal(levels.length, 28);
   assert.equal(levels[0], 1);
   for (let i = 1; i < levels.length; i += 1) {
     assert.ok(
@@ -58,9 +58,9 @@ test('DOM Smoke 07: heading hierarchy in index.html never skips levels', () => {
   }
 });
 
-test('DOM Smoke 08: all 80 id attributes in index.html are unique', () => {
+test('DOM Smoke 08: all 117 id attributes in index.html are unique', () => {
   const ids = [...indexHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(ids.length, 80);
+  assert.equal(ids.length, 117);
   const uniqueIds = new Set(ids);
   assert.equal(uniqueIds.size, ids.length, 'Duplicate IDs found in index.html');
 });
@@ -82,12 +82,13 @@ test('DOM Smoke 11: semantic landmarks (header, nav, main, footer) and tablist a
   assert.match(indexHtml, /<footer\s+class="site-footer">/);
 });
 
-test('DOM Smoke 12: all four WAI-ARIA tab buttons and tabpanels match TAB_EL and PANEL_EL in app.js', () => {
+test('DOM Smoke 12: all five WAI-ARIA tab buttons and tabpanels match TAB_EL and PANEL_EL in app.js', () => {
   const pairs = [
     ['tab-planner', 'panel-planner'],
     ['tab-memory', 'panel-memory'],
     ['tab-sim', 'panel-sim'],
-    ['tab-route', 'panel-route']
+    ['tab-route', 'panel-route'],
+    ['tab-lab', 'panel-lab']
   ];
   for (const [tabId, panelId] of pairs) {
     assert.match(indexHtml, new RegExp(`role="tab"\\s+id="${tabId}"[^>]*aria-controls="${panelId}"`));
@@ -116,16 +117,16 @@ test('DOM Smoke 14: every label[for] attribute in index.html resolves to an exis
   }
 });
 
-test('DOM Smoke 15: all three data tables include accessible captions and scope="col" headers', () => {
+test('DOM Smoke 15: all four data tables include accessible captions and scope="col" headers', () => {
   const captions = indexHtml.match(/<caption\b[^>]*>/g) || [];
   const colHeaders = indexHtml.match(/<th\s+scope="col"/g) || [];
-  assert.equal(captions.length, 3);
+  assert.equal(captions.length, 4);
   assert.ok(colHeaders.length >= 18);
 });
 
 test('DOM Smoke 16: all local script tags in index.html point to existing engine and app files', () => {
   const scripts = [...indexHtml.matchAll(/<script\s+src="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(scripts.length, 7);
+  assert.equal(scripts.length, 8);
   for (const rel of scripts) {
     assert.ok(fs.existsSync(path.join(repoRoot, rel)), `Referenced script ${rel} does not exist`);
   }

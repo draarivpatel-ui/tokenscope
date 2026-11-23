@@ -1,7 +1,7 @@
 # TokenScope
 
 An offline inference planning studio for people shipping LLM features. One static
-page, zero dependencies, four panels of planning math you can audit line by line,
+page, zero dependencies, five panels of planning math you can audit line by line,
 a guided tour for first time visitors, and a node:test suite for the math.
 
 Entry for the Nebius x NVIDIA Global AI Hackathon. Built by Aariv Patel.
@@ -25,8 +25,20 @@ Entry for the Nebius x NVIDIA Global AI Hackathon. Built by Aariv Patel.
    synthetic request log of 60 requests. The summary reports total cost, what the
    same log would cost all premium, savings, success rate against difficulty
    labels and escalation rate.
+5. **SLO and Pareto Lab.** Replay five serving policies (all premium, static mid
+   tier, confidence cascade, length aware split, SLO guarded cascade) over four
+   seeded synthetic workload regimes. For each policy the lab reports cost per
+   request, monthly cost, p50 and p95 latency from the same queueing model as
+   the Batch Simulator, SLO attainment, savings against all premium, and the
+   exact KV cache context where the memory budget drops below the target
+   concurrent sequences. An SVG chart shows the non dominated cost versus p95
+   Pareto frontier and the SLO threshold line; every export (JSON, CSV,
+   Markdown) carries the same unkeyed SHA-256 digest of the canonical report so
+   a downloaded artifact can be checked for tampering bit for bit. State is
+   bookmarkable through a `#ts=` URL hash, and the panel runs its own
+   deterministic self test suite in page.
 
-A guided tour walks new users through all four panels with step highlights and
+A guided tour walks new users through all five panels with step highlights and
 Next and Back buttons.
 
 ## Quick Start
@@ -38,8 +50,10 @@ No build step and no dependencies.
 - GitHub Pages: push these files to a repository root and enable Pages. The site
   deploys as is (a `.nojekyll` file is included).
 - Tests: run `npm test` or `node --test tests/` with Node 18 or newer. The suite
-  covers pricing math, memory calculations, the queueing simulation and route
-  replay, runs in well under a second and makes no network requests.
+  currently has 403 passing tests covering pricing math, memory calculations,
+  the queueing simulation, route replay, the SLO lab comparator, SHA-256 digest
+  parity, the `#ts=` hash codec and hostile input handling. It runs in well
+  under a second and makes no network requests.
 
 ## Honesty Notes
 
@@ -49,6 +63,14 @@ No build step and no dependencies.
 - The request log in the Route Builder is synthetic, generated locally from a
   fixed seed. Difficulty labels and confidence values are synthetic proxies, not
   measured scores.
+- The four workload regimes in the SLO and Pareto Lab are synthetic: each is a
+  seeded request log with invented token ranges, arrival rates and difficulty
+  labels. They are planning proxies for regime shapes (chatty, long context,
+  batch, burst), not measurements of any real deployment.
+- The SHA-256 report digest is an unkeyed tamper detection checksum over the
+  canonical JSON of the report. It is computed in pure JavaScript from FIPS
+  180-4 test vectors; it detects edits and truncation but is not a signature
+  and proves nothing about who produced the report.
 - This build makes zero network requests. No analytics, no fonts, no scripts
   from anywhere else.
 
@@ -85,7 +107,9 @@ js/engine/pricing.js    cost and latency math
 js/engine/memory.js     KV cache and weight memory math
 js/engine/queue.js      deterministic batch queueing simulation
 js/engine/routing.js    route policy replay
-tests/                  node:test suites, one per engine module plus fixtures
+js/engine/slo-lab.js    SLO comparator, Pareto solver, SHA-256 exports, #ts= codec
+tests/                  node:test suites, one per engine module plus fixtures,
+                        the SLO lab and hostile input hardening
 ```
 
 ## Accessibility
@@ -94,7 +118,10 @@ Semantic tabs with keyboard arrow navigation, labeled form controls, captions on
 every data table, a skip link, visible focus rings, an `aria-live` results
 region per panel, and a tour that supports Escape and arrow keys and restores
 focus when it ends. The sweep chart carries an `aria-label` and its numbers are
-fully repeated in the sweep table next to it.
+fully repeated in the sweep table next to it. In the lab, the Pareto chart is a
+focusable SVG group whose policy markers can be moved between with arrow keys
+and activated with Enter, with a live readout and a table carrying the same
+numbers.
 
 ## License
 
