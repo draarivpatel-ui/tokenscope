@@ -1044,6 +1044,7 @@
     $('lab-mem-out').textContent = s.memGB + ' GB';
     $('lab-target').value = s.targetSeq;
     $('lab-escalate').value = s.escalateBelow;
+    $('lab-split').value = s.splitTokens;
   }
 
   function fillLabWorkloadSelect() {
@@ -1458,6 +1459,11 @@
     $('lab-escalate').addEventListener('input', function () {
       var v = parseFloat($('lab-escalate').value);
       if (isFinite(v)) { labState.escalateBelow = Math.min(1, Math.max(0, v)); }
+      debouncedLab();
+    });
+    $('lab-split').addEventListener('input', function () {
+      var v = parseFloat($('lab-split').value);
+      if (isFinite(v)) { labState.splitTokens = Math.round(v); }
       debouncedLab();
     });
 

@@ -238,7 +238,9 @@ function (Random, Pricing, Memory, Queue, Routing) {
   /* ---------- policy evaluation ---------- */
 
   function modelsByTier(models) {
-    return (models || []).slice().sort(function (a, b) { return a.tier - b.tier; });
+    return (models || []).filter(function (m) {
+      return m && typeof m === 'object';
+    }).slice().sort(function (a, b) { return a.tier - b.tier; });
   }
 
   function topModel(models) {
@@ -323,8 +325,9 @@ function (Random, Pricing, Memory, Queue, Routing) {
    */
   function sloGuardedReplay(entry, models, ctx) {
     var sorted = modelsByTier(models);
+    if (!sorted.length) { return null; }
     var byId = {};
-    models.forEach(function (m) { byId[m.id] = m; });
+    sorted.forEach(function (m) { byId[m.id] = m; });
     var start = byId[sloGuardedPick(entry, models, ctx)] || sorted[0];
     var idx = Math.max(0, sorted.indexOf(start));
     var sloSec = ctx.sloMs / 1000;
@@ -375,7 +378,7 @@ function (Random, Pricing, Memory, Queue, Routing) {
    */
   function evaluatePolicy(policyId, log, models, ctx) {
     log = log || [];
-    models = models || [];
+    models = modelsByTier(models);
     if (!models.length) { return []; }
     if (policyId === 'slo-guarded-cascade') {
       return log.map(function (entry) {
@@ -483,7 +486,7 @@ function (Random, Pricing, Memory, Queue, Routing) {
     premiumCost = roundTo(premiumCost, 9);
 
     var byId = {};
-    (models || []).forEach(function (m) { byId[m.id] = m; });
+    modelsByTier(models).forEach(function (m) { byId[m.id] = m; });
 
     var rows = POLICY_IDS.map(function (policyId) {
       var replayRows = evaluatePolicy(policyId, log, models, {
@@ -568,14 +571,15 @@ function (Random, Pricing, Memory, Queue, Routing) {
     };
 
     var candidates = rows.filter(function (r) { return r.meetsSlo; });
+    var hasEvidence = rows.some(function (r) { return r.requests > 0; });
     var recommended = null;
-    if (candidates.length) {
+    if (hasEvidence && candidates.length) {
       recommended = candidates.reduce(function (a, b) {
         return b.costPerRequest < a.costPerRequest ? b : a;
       });
-    } else {
+    } else if (hasEvidence) {
       recommended = rows.reduce(function (a, b) {
-        return (b.p95Ms == null ? -Infinity : b.p95Ms) < (a.p95Ms == null ? -Infinity : a.p95Ms) ? b : a;
+        return (b.p95Ms == null ? Infinity : b.p95Ms) < (a.p95Ms == null ? Infinity : a.p95Ms) ? b : a;
       }, rows[0] || null);
     }
 
@@ -800,7 +804,11 @@ function (Random, Pricing, Memory, Queue, Routing) {
     var body = {};
     var keys = Object.keys(report);
     for (var i = 0; i < keys.length; i++) {
-      if (keys[i] !== 'integrity') { body[keys[i]] = report[keys[i]]; }
+      if (keys[i] !== 'integrity') {
+        Object.defineProperty(body, keys[i], {
+          value: report[keys[i]], enumerable: true, writable: true, configurable: true
+        });
+      }
     }
     var actual;
     try { actual = sha256Hex(canonicalJson(body)); }

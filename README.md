@@ -50,7 +50,7 @@ No build step and no dependencies.
 - GitHub Pages: push these files to a repository root and enable Pages. The site
   deploys as is (a `.nojekyll` file is included).
 - Tests: run `npm test` or `node --test tests/` with Node 18 or newer. The suite
-  currently has 403 passing tests covering pricing math, memory calculations,
+  currently has 410 passing tests covering pricing math, memory calculations,
   the queueing simulation, route replay, the SLO lab comparator, SHA-256 digest
   parity, the `#ts=` hash codec and hostile input handling. It runs in well
   under a second and makes no network requests.

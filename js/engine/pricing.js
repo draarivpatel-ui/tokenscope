@@ -81,7 +81,7 @@
     var bestTps = -Infinity;
     for (var i = 0; i < models.length; i++) {
       var tps = Number((models[i] || {}).tokensPerSecond);
-      if (!isFinite(tps)) { continue; }
+      if (!isFinite(tps) || tps <= 0) { continue; }
       if (!best || tps > bestTps) {
         best = models[i];
         bestTps = tps;

@@ -58,9 +58,9 @@ test('DOM Smoke 07: heading hierarchy in index.html never skips levels', () => {
   }
 });
 
-test('DOM Smoke 08: all 117 id attributes in index.html are unique', () => {
+test('DOM Smoke 08: all 118 id attributes in index.html are unique', () => {
   const ids = [...indexHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(ids.length, 117);
+  assert.equal(ids.length, 118);
   const uniqueIds = new Set(ids);
   assert.equal(uniqueIds.size, ids.length, 'Duplicate IDs found in index.html');
 });
