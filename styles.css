@@ -1404,8 +1404,85 @@ a:focus-visible,
   }
 
   .tabs {
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow-x: visible;
     scrollbar-width: none;
+  }
+
+  .tab {
+    flex: 1 1 8.5rem;
+    justify-content: center;
+    padding-right: 10px;
+    padding-left: 10px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  #planner-fixture-table {
+    min-width: 0;
+  }
+
+  #planner-fixture-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  #planner-fixture-table,
+  #planner-fixture-table tbody,
+  #planner-fixture-table tr,
+  #planner-fixture-table th[scope="row"],
+  #planner-fixture-table td {
+    display: block;
+    width: 100%;
+  }
+
+  #planner-fixture-table tr {
+    padding: 8px 10px 10px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  #planner-fixture-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  #planner-fixture-table th[scope="row"] {
+    position: static;
+    padding: 0 0 6px;
+    border-bottom: none;
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.88rem;
+  }
+
+  #planner-fixture-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 7.5rem);
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+    border-bottom: none;
+    white-space: normal;
+  }
+
+  #planner-fixture-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.72rem;
+  }
+
+  #planner-fixture-table .num-input {
+    width: 100%;
+    min-height: 2.25rem;
+    text-align: right;
+  }
+
+  #planner-fixture-card .table-scroll {
+    overflow-x: visible;
   }
 
   .tabs::-webkit-scrollbar {

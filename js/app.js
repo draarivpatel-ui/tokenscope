@@ -54,10 +54,10 @@
   var CHART_M = { top: 30, right: 20, bottom: 50, left: 64 };
 
   var FIXTURE_FIELDS = [
-    { key: 'inputPerMillion', step: '0.01', min: '0', aria: 'input price in USD per million tokens' },
-    { key: 'outputPerMillion', step: '0.01', min: '0', aria: 'output price in USD per million tokens' },
-    { key: 'ttftMs', step: '1', min: '0', aria: 'first token latency in milliseconds' },
-    { key: 'tokensPerSecond', step: '1', min: '1', aria: 'output tokens per second' }
+    { key: 'inputPerMillion', step: '0.01', min: '0', label: 'Input, USD per 1M', aria: 'input price in USD per million tokens' },
+    { key: 'outputPerMillion', step: '0.01', min: '0', label: 'Output, USD per 1M', aria: 'output price in USD per million tokens' },
+    { key: 'ttftMs', step: '1', min: '0', label: 'First token, ms', aria: 'first token latency in milliseconds' },
+    { key: 'tokensPerSecond', step: '1', min: '1', label: 'Output, tokens per second', aria: 'output tokens per second' }
   ];
 
   /*
@@ -304,9 +304,12 @@
       nameTh.scope = 'row';
       nameTh.textContent = model.name;
       tr.appendChild(nameTh);
-      tr.appendChild(el('td', null, String(model.tier)));
+      var tierTd = el('td', null, String(model.tier));
+      tierTd.setAttribute('data-label', 'Tier');
+      tr.appendChild(tierTd);
       FIXTURE_FIELDS.forEach(function (f) {
         var td = document.createElement('td');
+        td.setAttribute('data-label', f.label);
         var input = document.createElement('input');
         input.className = 'num-input';
         input.type = 'number';
