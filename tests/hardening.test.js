@@ -317,6 +317,14 @@ test('no scroll-behavior smooth remains anywhere in the repo', () => {
   }
 });
 
+test('README test-run timing claim matches what the suite can deliver', () => {
+  // The full 410-test suite takes seconds, not a fraction of one; keep the
+  // docs from promising a sub-second run the suite cannot meet.
+  const README = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.equal(/under a second/i.test(README), false);
+  assert.match(README, /few seconds/i);
+});
+
 test('programmatic scrolling never passes the smooth behavior flag', () => {
   assert.equal(/'smooth'/.test(APP), false);
   assert.equal(/scroll-behavior\s*:\s*smooth/.test(APP), false);
