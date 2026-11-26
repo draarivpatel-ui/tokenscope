@@ -195,3 +195,15 @@ test('DOM Smoke 25: Queue simulation engine produces identical sweep metrics for
   const runB = Queue.simulateQueue(cfg);
   assert.deepEqual(runA, runB);
 });
+
+test('DOM Smoke craft regression: controls meet touch size, control contrast, and print rules', () => {
+  assert.match(stylesCss, /--control-line:\s*#5b697a/);
+  assert.match(stylesCss, /\.btn\s*\{[\s\S]*?min-height:\s*44px/);
+  assert.match(stylesCss, /\.tab\s*\{[\s\S]*?min-height:\s*44px/);
+  assert.match(stylesCss, /\.tab\s*\{[\s\S]*?border-bottom:\s*1px solid var\(--control-line\)/);
+  assert.match(stylesCss, /\.field input,\s*\n\.field select\s*\{[\s\S]*?min-height:\s*44px/);
+  assert.match(stylesCss, /\.field input\[type="range"\]\s*\{[\s\S]*?height:\s*44px/);
+  assert.match(stylesCss, /@page\s*\{\s*margin:\s*12mm/);
+  assert.match(stylesCss, /@media print\s*\{[\s\S]*?nav,[\s\S]*?button,[\s\S]*?input,[\s\S]*?display:\s*none !important/);
+  assert.match(stylesCss, /\.mod,[\s\S]*?\.channel,[\s\S]*?\.stat,[\s\S]*?\.readout,[\s\S]*?tr\s*\{[\s\S]*?break-inside:\s*avoid/);
+});

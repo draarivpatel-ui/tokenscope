@@ -12,6 +12,7 @@
   --panel-2: #151b24;
   --well: #0a0d12;
   --line: #252c36;
+  --control-line: #5b697a;
   --line-soft: #1a2027;
   --ink: #e9edf2;
   --muted: #9aa4b1;
@@ -342,6 +343,8 @@ main {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 10px 18px;
   border-radius: 2px;
   border: 1px solid transparent;
@@ -373,7 +376,7 @@ main {
 
 .btn-ghost {
   background: transparent;
-  border-color: var(--line);
+  border-color: var(--control-line);
   color: var(--ink);
 }
 
@@ -424,9 +427,11 @@ main {
   appearance: none;
   background: none;
   border: none;
+  border-bottom: 1px solid var(--control-line);
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
+  min-height: 44px;
   padding: 13px 18px 14px;
   font: 500 0.86rem var(--font-data);
   color: var(--muted);
@@ -596,9 +601,10 @@ main {
 .field input,
 .field select {
   width: 100%;
+  min-height: 44px;
   padding: 9px 10px;
   border-radius: 2px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   background: var(--well);
   color: var(--ink);
   font: 500 0.9rem var(--font-data);
@@ -670,9 +676,10 @@ main {
 
 .data-table .num-input {
   width: 92px;
+  min-height: 44px;
   padding: 5px 8px;
   border: 1px solid transparent;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--control-line);
   border-radius: 0;
   background: transparent;
   color: var(--ink);
@@ -1159,10 +1166,12 @@ main {
 
 .field input[type="range"] {
   padding: 0;
-  border: none;
-  background: transparent;
+  border: 1px solid var(--control-line);
+  border-radius: 2px;
+  background: var(--well);
   accent-color: var(--accent);
-  height: 22px;
+  height: 44px;
+  padding: 0 6px;
   cursor: pointer;
 }
 
@@ -1477,7 +1486,7 @@ a:focus-visible,
 
   #planner-fixture-table .num-input {
     width: 100%;
-    min-height: 2.25rem;
+    min-height: 44px;
     text-align: right;
   }
 
@@ -1524,5 +1533,141 @@ a:focus-visible,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- print ---------- */
+
+@page {
+  margin: 12mm;
+  background: #ffffff;
+}
+
+@media print {
+  :root {
+    --bg: #ffffff;
+    --bg-raise: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #f2f4f6;
+    --well: #ffffff;
+    --line: #8d97a3;
+    --line-soft: #c6ccd3;
+    --control-line: #687482;
+    --ink: #11161c;
+    --muted: #3f4a56;
+    --faint: #4f5965;
+    --accent: #075e6d;
+    --accent-bright: #075e6d;
+    --accent-dark: #ffffff;
+    --accent-dim: transparent;
+    --accent-line: #075e6d;
+  }
+
+  body {
+    background: #ffffff;
+    color: #11161c;
+  }
+
+  body * {
+    color: #11161c !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  body,
+  .site-header,
+  .readout-rail,
+  .mod,
+  .channel,
+  .stat,
+  .readout,
+  .table-scroll {
+    background-color: #ffffff !important;
+  }
+
+  nav,
+  button,
+  input,
+  select,
+  textarea {
+    display: none !important;
+  }
+
+  .hero-actions,
+  .export-actions,
+  .tour-actions {
+    display: none !important;
+  }
+
+  .site-header,
+  .hero,
+  main {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .mod,
+  .channel,
+  .stat,
+  .readout,
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .mod,
+  .channel,
+  .stat,
+  .readout,
+  .table-scroll {
+    border-color: #8d97a3;
+    box-shadow: none;
+  }
+
+  a {
+    color: #11161c;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+
+  .site-header {
+    position: static;
+    min-height: 0;
+    padding: 0 4mm 8px 0;
+    border-bottom-color: #8d97a3;
+  }
+
+  main {
+    padding: 0;
+  }
+
+  .hero {
+    padding-top: 24px;
+  }
+
+  .hero::before {
+    display: none;
+  }
+
+  .readout-rail {
+    margin-top: 24px;
+  }
+
+  #planner-workload-card,
+  #planner-fixture-card,
+  #mem-shape-card,
+  #sim-settings-card,
+  #route-policy-card,
+  #route-rules-card,
+  #lab-controls-card,
+  #lab-export-card,
+  .site-footer {
+    display: none !important;
   }
 }
