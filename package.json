@@ -4,8 +4,12 @@
   "private": true,
   "description": "An offline inference planning studio: pricing fixtures, memory math, batch simulation and route replay in one static page.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test tests/*.test.js",
+    "test:fuzz": "node --test test/fuzz.test.js"
   },
   "author": "Aariv Patel",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "fast-check": "4.10.3"
+  }
 }
