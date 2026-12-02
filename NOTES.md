@@ -132,8 +132,8 @@ about 0.05 seconds with no network access.
    confidence based escalation against a labeled synthetic log to put a number
    on the cost versus quality tradeoff.
 5. Beginner friendly by design: a guided tour with step highlights and Next
-   buttons walks new users through every panel, and 100 passing node:test
-   assertions pin the pricing, memory, queueing and routing math.
+   buttons walks new users through every panel, and a 416-test node:test suite
+   pins the pricing, memory, queueing and routing math.
 
 ## Refinement Pass 2026-10-24
 
