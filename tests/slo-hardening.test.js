@@ -190,6 +190,12 @@ test('formula-injection strings inside the digest header stay inert', () => {
   });
 });
 
+test('csvTextCell prefixes control-smuggled formula triggers', () => {
+  assert.strictEqual(Lab.csvTextCell('\x01=cmd'), '"\'\x01=cmd"');
+  assert.strictEqual(Lab.csvTextCell('\x1f+sum(1,2)'), '"\'\x1f+sum(1,2)"');
+  assert.strictEqual(Lab.csvTextCell('\x7f@x'), '"\'\x7f@x"');
+});
+
 test('markdown export escapes pipes in workload names', () => {
   const r = Lab.runComparison(BASE, MODELS);
   r.workload = Object.assign({}, r.workload, { name: 'Bad | Name' });
@@ -253,6 +259,13 @@ test('b64url round trip survives unicode and control characters', () => {
   assert.strictEqual(Lab.b64urlDecode('!!notb64!!'), null);
   assert.strictEqual(Lab.b64urlDecode(''), '');
   assert.strictEqual(Lab.b64urlDecode('a'), null); // invalid length class
+});
+
+test('b64url rejects noncanonical trailing bits', () => {
+  assert.strictEqual(Lab.b64urlDecode('QQ'), 'A');
+  assert.strictEqual(Lab.b64urlDecode('YWI'), 'ab');
+  assert.strictEqual(Lab.b64urlDecode('QR'), null);
+  assert.strictEqual(Lab.b64urlDecode('YWJ'), null);
 });
 
 test('canonicalJson handles cycles only as far as JSON.stringify does', () => {

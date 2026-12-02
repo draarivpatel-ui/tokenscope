@@ -413,6 +413,18 @@ test('repo ships no framework or network dependency', () => {
   assert.equal(Object.keys(pkg.devDependencies || {}).length, 0);
 });
 
+test('npm test enumerates test files instead of a bare tests directory', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.match(pkg.scripts.test, /tests\/\*\.test\.js/);
+  assert.equal(/node --test tests\/\s*$/.test(pkg.scripts.test), false);
+});
+
+test('the planner tolerates fixtures with no usable throughput', () => {
+  assert.match(APP, /var fastest = Pricing\.fastestModel\(state\.models\);/);
+  assert.match(APP, /var fastestId = fastest \? fastest\.id : null;/);
+  assert.equal(/Pricing\.fastestModel\(state\.models\)\.id/.test(APP), false);
+});
+
 /* ---------- adversarial tester regression findings ---------- */
 
 test('negative paramsBillions cannot mint phantom KV budget', () => {

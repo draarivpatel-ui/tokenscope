@@ -364,8 +364,10 @@
   function renderPlannerResults() {
     var workload = readWorkload();
     var rows = Pricing.compareModels(state.models, workload);
-    var cheapestId = Pricing.cheapestModel(state.models, workload.inputTokens, workload.outputTokens).id;
-    var fastestId = Pricing.fastestModel(state.models).id;
+    var cheapest = Pricing.cheapestModel(state.models, workload.inputTokens, workload.outputTokens);
+    var fastest = Pricing.fastestModel(state.models);
+    var cheapestId = cheapest ? cheapest.id : null;
+    var fastestId = fastest ? fastest.id : null;
     var host = $('planner-results');
     host.innerHTML = '';
 

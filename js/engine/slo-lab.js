@@ -838,7 +838,7 @@ function (Random, Pricing, Memory, Queue, Routing) {
     var s = (value == null) ? '' : String(value);
     if (s === '') { return ''; }
     var out = s.replace(/"/g, '""');
-    if (/^[=+\-@ \t\r\n]/.test(out)) { out = "'" + out; }
+    if (/^[=+\-@\x00-\x20\x7F]/.test(out)) { out = "'" + out; }
     if (/[\r\n"]/.test(s) || s.indexOf(',') !== -1 || out !== s) {
       out = '"' + out + '"';
     }
@@ -987,6 +987,13 @@ function (Random, Pricing, Memory, Queue, Routing) {
   function b64urlDecode(text) {
     text = String(text);
     if (!/^[A-Za-z0-9_-]*$/.test(text) || text.length % 4 === 1) { return null; }
+    var alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    var rem = text.length % 4;
+    if (rem === 2 || rem === 3) {
+      var lastValue = alphabet.indexOf(text.charAt(text.length - 1));
+      var paddingBits = rem === 2 ? 15 : 3;
+      if ((lastValue & paddingBits) !== 0) { return null; }
+    }
     var b64 = text.replace(/-/g, '+').replace(/_/g, '/');
     try {
       if (typeof Buffer !== 'undefined') {
