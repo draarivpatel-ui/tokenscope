@@ -407,10 +407,10 @@ test('index.html has no em dashes en dashes or AI branding', () => {
   assert.equal(new RegExp(banned.join('|'), 'i').test(IDX), false);
 });
 
-test('repo ships no framework or network dependency', () => {
+test('repo ships no runtime dependency and pins the fuzz-only dev dependency', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(Object.keys(pkg.dependencies || {}).length, 0);
-  assert.equal(Object.keys(pkg.devDependencies || {}).length, 0);
+  assert.deepEqual(pkg.devDependencies, { 'fast-check': '4.10.3' });
 });
 
 test('npm test enumerates test files instead of a bare tests directory', () => {
