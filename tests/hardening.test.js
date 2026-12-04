@@ -293,10 +293,56 @@ test('index.html declares a restrictive content security policy', () => {
   assert.match(csp, /connect-src 'none'/);
 });
 
-test('index.html never loads remote resources', () => {
-  const urls = (IDX.match(/https?:\/\/[^"'\s<>)]+/g) || [])
+/* The canonical social preview tags are the only markup allowed to name the
+   published first-party URL. Each must appear exactly once and is removed by
+   exact match before the scan, so every other reference still fails it. */
+const SOCIAL_CARD_TAGS = [
+  '<meta property="og:url" content="https://aariv.xyz/tokenscope/">',
+  '<meta property="og:image" content="https://aariv.xyz/tokenscope/docs/og-preview.png">',
+  '<meta name="twitter:image" content="https://aariv.xyz/tokenscope/docs/og-preview.png">'
+];
+
+function remoteUrls(text) {
+  return (text.match(/https?:\/\/[^"'\s<>)]+/g) || [])
     .filter((u) => u !== 'http://www.w3.org/2000/svg');
+}
+
+function withoutSocialCardTags(html) {
+  let rest = html;
+  for (const tag of SOCIAL_CARD_TAGS) {
+    assert.equal(html.split(tag).length - 1, 1, tag + ' must appear exactly once');
+    rest = rest.replace(tag, '');
+  }
+  return rest;
+}
+
+test('index.html never loads remote resources', () => {
+  const urls = remoteUrls(withoutSocialCardTags(IDX));
   assert.equal(urls.length, 0, 'remote url found: ' + urls.join(','));
+});
+
+test('the social card exemption is exact: any other remote URL still fails', () => {
+  assert.deepEqual(remoteUrls(withoutSocialCardTags(IDX)), []);
+  for (const planted of [
+    '<meta property="og:image" content="https://example.com/card.png">',
+    '<meta property="og:image:secure_url" content="https://aariv.xyz/tokenscope/docs/og-preview.png">',
+    '<link rel="stylesheet" href="https://aariv.xyz/tokenscope/styles.css">',
+    '<a href="https://aariv.xyz/tokenscope/">planner</a>',
+    '<meta name="description" content="Live at https://aariv.xyz/tokenscope/">'
+  ]) {
+    const tainted = IDX.replace('</head>', '  ' + planted + '\n</head>');
+    assert.notDeepEqual(remoteUrls(withoutSocialCardTags(tainted)), [], planted);
+  }
+});
+
+test('the social preview is a 1200x630 PNG wired to the canonical URL', () => {
+  assert.ok(IDX.includes('<meta name="twitter:card" content="summary_large_image">'));
+  assert.match(IDX, /<meta property="og:title" content="[^"]+">/);
+  assert.match(IDX, /<meta property="og:description" content="[^"]+">/);
+  const png = fs.readFileSync(path.join(ROOT, 'docs/og-preview.png'));
+  assert.equal(png.subarray(0, 8).toString('latin1'), '\x89PNG\r\n\x1a\n');
+  assert.equal(png.toString('latin1', 12, 16), 'IHDR');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
 });
 
 test('every script and stylesheet referenced exists on disk', () => {
