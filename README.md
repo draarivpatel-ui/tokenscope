@@ -4,6 +4,9 @@ An offline inference planning studio for people shipping LLM features. One stati
 page, zero dependencies, five panels of planning math you can audit line by line,
 a guided tour for first time visitors, and a node:test suite for the math.
 
+- **Live demo:** [Open TokenScope](https://draarivpatel-ui.github.io/tokenscope/)
+- **Devpost brief:** [DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md)
+
 Entry for the Nebius x NVIDIA Global AI Hackathon. Built by Aariv Patel.
 
 ## What It Does
